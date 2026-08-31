@@ -1,0 +1,40 @@
+// Base SQLite, un seul fichier : prisma/dev.db
+// Deux tables, aucune subtilité. Les étudiants ne touchent pas à ce dossier.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  tasks Task[]
+}
+
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  // SQLite ne connaît pas les enums Prisma : EASY | NORMAL | HARD | EPIC
+  difficulty  String    @default("NORMAL")
+  dueDate     DateTime?
+  // Tableau de chaînes sérialisé en JSON. L'API expose bien un string[].
+  tags        String    @default("[]")
+  done        Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

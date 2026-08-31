@@ -1,0 +1,31 @@
+{
+  "name": "carnet-de-quetes-api",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "API du TP « Carnet de quêtes » — B2 React & TypeScript",
+  "scripts": {
+    "setup": "prisma generate && prisma migrate deploy && npm run seed",
+    "seed": "tsx prisma/seed.ts",
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "reset": "prisma migrate reset --force && npm run seed"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.8.2",
+    "bcryptjs": "^3.0.2",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/node": "^22.10.0",
+    "prisma": "^6.8.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.8.3"
+  }
+}
