@@ -17,24 +17,36 @@ model User {
   passwordHash String
   createdAt    DateTime @default(now())
 
-  tasks Task[]
+  // Une quête a deux personnes autour d'elle : celle qui l'écrit, et celle qui la prend.
+  authoredTasks Task[] @relation("Author")
+  claimedTasks  Task[] @relation("Claimer")
 }
 
 model Task {
-  id          String    @id @default(cuid())
+  id          String @id @default(cuid())
   title       String
   description String?
   // SQLite ne connaît pas les enums Prisma : EASY | NORMAL | HARD | EPIC
-  difficulty  String    @default("NORMAL")
-  dueDate     DateTime?
+  difficulty  String @default("NORMAL")
+  // La récompense, en pièces d'or.
+  reward      Int    @default(10)
   // Tableau de chaînes sérialisé en JSON. L'API expose bien un string[].
-  tags        String    @default("[]")
-  done        Boolean   @default(false)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  tags        String @default("[]")
 
-  userId String
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Qui l'a écrite. Elle disparaît avec lui.
+  authorId String
+  author   User   @relation("Author", fields: [authorId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  // Qui l'a prise. `null` = elle est encore au tableau de la guilde.
+  claimedById String?
+  claimedBy   User?   @relation("Claimer", fields: [claimedById], references: [id], onDelete: SetNull)
+
+  // Rempli au moment de la validation. Porte le drapeau ET la date de l'historique.
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([authorId])
+  @@index([claimedById])
 }

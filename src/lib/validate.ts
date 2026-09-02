@@ -62,18 +62,6 @@ export function checkDifficulty(value: unknown): Difficulty {
   return difficulty as Difficulty;
 }
 
-export function checkDueDate(value: unknown): Date | null {
-  if (value === undefined || value === null || value === "") return null;
-  const date = new Date(value as string);
-  if (Number.isNaN(date.getTime())) throw badRequest("Cette date est illisible.", "dueDate");
-
-  // On compare au jour près : une échéance « aujourd'hui » reste acceptée.
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (date < today) throw badRequest("L'échéance ne peut pas être dans le passé.", "dueDate");
-  return date;
-}
-
 export function checkTags(value: unknown): string[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw badRequest("Les tags doivent être un tableau.", "tags");
@@ -85,4 +73,18 @@ export function checkTags(value: unknown): string[] {
   }
   if (new Set(tags).size !== tags.length) throw badRequest("Deux tags identiques.", "tags");
   return tags;
+}
+
+/** La récompense, en pièces d'or. Un entier, jamais négatif, jamais délirant. */
+export function checkReward(value: unknown): number {
+  if (value === undefined || value === null || value === "") {
+    throw badRequest("Une quête sans récompense ne trouvera pas preneur.", "reward");
+  }
+
+  const reward = Number(value);
+  if (!Number.isInteger(reward)) throw badRequest("La récompense doit être un nombre entier.", "reward");
+  if (reward < 1) throw badRequest("Une pièce d'or au minimum.", "reward");
+  if (reward > 1000) throw badRequest("Mille pièces d'or au maximum, la guilde n'est pas si riche.", "reward");
+
+  return reward;
 }

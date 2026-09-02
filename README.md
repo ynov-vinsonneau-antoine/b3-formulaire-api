@@ -37,6 +37,8 @@ Préfixe : `http://localhost:4000`
 | `GET /tasks` | — | `200 Task[]` |
 | `GET /tasks/:id` | — | `200 Task` |
 | `POST /tasks` | `TaskInput` | `201 Task` |
+| `POST /tasks/:id/claim` | — | `200 Task`, la quête est à vous |
+| `POST /tasks/:id/complete` | — | `200 Task`, elle rejoint l'historique |
 | `PATCH /tasks/:id` | `Partial<TaskInput>` | `200 Task` |
 | `DELETE /tasks/:id` | — | `204`, sans corps |
 
@@ -46,10 +48,21 @@ Tout ce qui commence par `/tasks`, et `/auth/me`, exige l'en-tête :
 Authorization: Bearer <token>
 ```
 
-Sans lui, ou avec un token périmé : **401**. Chacun ne voit que ses propres quêtes.
+Sans lui, ou avec un token périmé : **401**.
 
-`GET /tasks` accepte trois filtres optionnels et cumulables :
-`?status=todo|done`, `?difficulty=EASY|NORMAL|HARD|EPIC`, `?q=dragon`.
+## Les trois vues d'une quête
+
+Une quête a un auteur, et parfois un aventurier qui l'a prise. `GET /tasks` en
+donne trois lectures, avec `?scope=` :
+
+| `scope` | Ce que ça renvoie |
+| --- | --- |
+| `board` | le tableau de la guilde : les quêtes que personne n'a prises |
+| `mine` | celles que vous avez prises et pas encore validées. **Par défaut** |
+| `history` | celles que vous avez validées, la plus récente d'abord |
+
+Deux filtres se cumulent avec n'importe quel `scope` :
+`?difficulty=EASY|NORMAL|HARD|EPIC` et `?q=dragon`.
 
 ## Une quête
 
@@ -59,17 +72,73 @@ type Task = {
   title: string;
   description: string | null;
   difficulty: "EASY" | "NORMAL" | "HARD" | "EPIC";
-  dueDate: string | null;   // ISO, ou null
+  reward: number;           // pièces d'or, 1 à 1000
   tags: string[];           // 5 au maximum
-  done: boolean;
+  author: { id: string; username: string };
+  claimedBy: { id: string; username: string } | null;  // null = au tableau
+  completedAt: string | null;                          // rempli = validée
   createdAt: string;
   updatedAt: string;
-  userId: string;
 };
 ```
 
-`PATCH` est **partiel** : seuls les champs présents dans le corps sont modifiés.
-Cocher une quête, c'est `PATCH /tasks/:id` avec `{ "done": true }`, rien d'autre.
+Il n'y a pas de booléen `done` : `completedAt` porte le drapeau **et** la date,
+ce qui donne l'historique trié sans rien calculer.
+
+L'état d'une quête se lit sur deux champs :
+
+| `claimedBy` | `completedAt` | État |
+| --- | --- | --- |
+| `null` | `null` | au tableau, disponible |
+| quelqu'un | `null` | en cours |
+| quelqu'un | une date | validée |
+
+## Ce qu'on envoie
+
+```ts
+type TaskInput = {
+  title: string;        // obligatoire
+  reward: number;       // obligatoire, entier, 1 à 1000
+  description?: string; // facultatif
+  difficulty?: "EASY" | "NORMAL" | "HARD" | "EPIC"; // NORMAL par défaut
+  tags?: string[];      // [] par défaut
+};
+```
+
+`POST /tasks` crée une quête dont **vous êtes l'auteur**, et qui part
+directement au tableau : personne ne l'a prise, pas même vous.
+
+`PATCH` et `DELETE` sont réservés à l'auteur, et **seulement tant que personne
+ne l'a prise**. `PATCH` est partiel : seuls les champs envoyés sont modifiés.
+
+**`claim` et `complete` n'ont pas de corps.** Ce sont deux `POST` vides :
+l'identité vient du token, la quête vient de l'URL. Il n'y a rien à envoyer.
+
+## Essayer sans le front
+
+De quoi vérifier que l'API répond, avant même d'avoir écrit une ligne de React.
+
+```bash
+# 1. se connecter et récupérer un token
+curl -X POST http://localhost:4000/auth/login   -H "Content-Type: application/json"   -d '{"email":"aria@guilde.fr","password":"quete2024"}'
+
+# 2. le tableau de la guilde
+curl "http://localhost:4000/tasks?scope=board"   -H "Authorization: Bearer VOTRE_TOKEN"
+
+# 3. écrire une quête
+curl -X POST http://localhost:4000/tasks   -H "Content-Type: application/json"   -H "Authorization: Bearer VOTRE_TOKEN"   -d '{"title":"Retrouver la lame perdue","reward":80,"difficulty":"HARD","tags":["foret"]}'
+
+# 4. la prendre, puis la valider. Aucun corps.
+curl -X POST http://localhost:4000/tasks/ID_DE_LA_QUETE/claim   -H "Authorization: Bearer VOTRE_TOKEN"
+
+curl -X POST http://localhost:4000/tasks/ID_DE_LA_QUETE/complete   -H "Authorization: Bearer VOTRE_TOKEN"
+
+# 5. l'historique, et vos pièces d'or
+curl "http://localhost:4000/tasks?scope=history"   -H "Authorization: Bearer VOTRE_TOKEN"
+```
+
+Sous PowerShell, `curl` est un alias d'`Invoke-WebRequest` qui ne comprend pas
+ces options : tapez `curl.exe` à la place, ou utilisez un client graphique.
 
 ## Les erreurs ont toutes la même forme
 
@@ -88,8 +157,9 @@ setError(error.field, { message: error.message });
 | --- | --- | --- |
 | `400` | une règle de validation n'est pas respectée | oui |
 | `401` | pas de token, token périmé, ou mauvais identifiants | non |
-| `404` | la quête n'existe pas, ou n'est pas la vôtre | non |
-| `409` | l'email est déjà pris à l'inscription | oui (`email`) |
+| `403` | ce n'est pas votre quête : valider celle d'un autre, modifier celle que vous n'avez pas écrite | non |
+| `404` | la quête n'existe pas | non |
+| `409` | email déjà pris, quête déjà prise, quête déjà validée | `email` seulement |
 
 Le `401` du login n'a **pas** de `field`, et c'est volontaire : on ne dit jamais
 lequel des deux champs est faux. Cette erreur-là s'affiche au-dessus du
@@ -108,7 +178,7 @@ correct ne doit jamais déclencher un `400`.
 | `title` | obligatoire, 3 à 80 caractères |
 | `description` | facultatif, 500 caractères maximum |
 | `difficulty` | `EASY`, `NORMAL`, `HARD` ou `EPIC` |
-| `dueDate` | facultatif, jamais dans le passé |
+| `reward` | obligatoire, entier, de 1 à 1000 pièces d'or |
 | `tags` | 5 maximum, 16 caractères chacun, sans doublon |
 
 Valider côté client ne dispense pas de valider côté serveur : un `curl` bien

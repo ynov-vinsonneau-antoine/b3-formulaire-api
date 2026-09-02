@@ -4,15 +4,17 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 /**
- * Deux aventuriers, des quêtes déjà écrites.
- * Objectif : qu'un étudiant qui rate son inscription puisse quand même
- * se connecter et voir des données à l'écran. Rejouable sans casse.
+ * Deux aventuriers, et un tableau de quêtes déjà rempli.
+ *
+ * Objectif : qu'un étudiant qui se connecte voie immédiatement les trois vues
+ * de l'application, sans avoir rien créé. Des quêtes au tableau, une en cours,
+ * deux dans l'historique. Rejouable sans casse.
  */
 const PASSWORD = "quete2024";
 
-const inDays = (days: number) => {
+const ilYAJours = (jours: number) => {
   const date = new Date();
-  date.setDate(date.getDate() + days);
+  date.setDate(date.getDate() - jours);
   date.setHours(12, 0, 0, 0);
   return date;
 };
@@ -32,66 +34,100 @@ async function main() {
     create: { email: "bjorn@guilde.fr", username: "Bjorn", passwordHash },
   });
 
-  await prisma.task.deleteMany({ where: { userId: { in: [aria.id, bjorn.id] } } });
+  await prisma.task.deleteMany({
+    where: { authorId: { in: [aria.id, bjorn.id] } },
+  });
 
+  // Au tableau de la guilde : personne ne les a prises.
   await prisma.task.createMany({
     data: [
       {
         title: "Livrer le colis au moulin",
         description: "Le meunier attend sa farine avant la nuit.",
         difficulty: "EASY",
-        dueDate: inDays(2),
+        reward: 15,
         tags: JSON.stringify(["village", "livraison"]),
-        done: false,
-        userId: aria.id,
+        authorId: bjorn.id,
       },
       {
         title: "Nettoyer la cave de l'auberge",
         description: "Des rats, beaucoup de rats.",
         difficulty: "NORMAL",
-        dueDate: inDays(5),
+        reward: 40,
         tags: JSON.stringify(["auberge"]),
-        done: false,
-        userId: aria.id,
+        authorId: bjorn.id,
       },
       {
         title: "Escorter la caravane jusqu'au col",
+        description: "Trois chariots, deux jours de route, une passe mal famée.",
         difficulty: "HARD",
-        dueDate: inDays(9),
-        tags: JSON.stringify(["route", "escorte", "or"]),
-        done: false,
-        userId: aria.id,
+        reward: 120,
+        tags: JSON.stringify(["route", "escorte"]),
+        authorId: bjorn.id,
       },
       {
         title: "Terrasser le dragon de la Cendre",
         description: "Prévoir une potion de résistance au feu. Deux, plutôt.",
         difficulty: "EPIC",
-        dueDate: inDays(21),
+        reward: 500,
         tags: JSON.stringify(["dragon", "légende"]),
-        done: false,
-        userId: aria.id,
+        authorId: aria.id,
       },
       {
-        title: "Récupérer l'épée chez le forgeron",
+        title: "Retrouver le chat de la doyenne",
+        description: "Il répond au nom de Brindille, quand ça l'arrange.",
         difficulty: "EASY",
+        reward: 5,
         tags: JSON.stringify(["village"]),
-        done: true,
-        userId: aria.id,
-      },
-      {
-        title: "Cartographier la forêt du Nord",
-        description: "Trois clairières manquent encore sur la carte.",
-        difficulty: "NORMAL",
-        dueDate: inDays(7),
-        tags: JSON.stringify(["exploration"]),
-        done: false,
-        userId: bjorn.id,
+        authorId: bjorn.id,
       },
     ],
   });
 
+  // En cours : Aria l'a prise, elle ne l'a pas encore validée.
+  await prisma.task.create({
+    data: {
+      title: "Cartographier la grotte aux échos",
+      description: "Trois galeries connues, une quatrième dont personne ne revient.",
+      difficulty: "HARD",
+      reward: 90,
+      tags: JSON.stringify(["exploration", "carte"]),
+      authorId: bjorn.id,
+      claimedById: aria.id,
+    },
+  });
+
+  // Dans l'historique d'Aria : prises, puis validées.
+  await prisma.task.create({
+    data: {
+      title: "Réparer la palissade nord",
+      description: "Deux planches et un peu de bonne volonté.",
+      difficulty: "EASY",
+      reward: 10,
+      tags: JSON.stringify(["village"]),
+      authorId: bjorn.id,
+      claimedById: aria.id,
+      completedAt: ilYAJours(3),
+    },
+  });
+
+  await prisma.task.create({
+    data: {
+      title: "Chasser les gobelins du pont",
+      description: "Ils faisaient payer le passage. Plus maintenant.",
+      difficulty: "NORMAL",
+      reward: 60,
+      tags: JSON.stringify(["route", "combat"]),
+      authorId: bjorn.id,
+      claimedById: aria.id,
+      completedAt: ilYAJours(1),
+    },
+  });
+
   const total = await prisma.task.count();
-  console.log(`✅  Seed terminé : 2 aventuriers, ${total} quêtes. Mot de passe : ${PASSWORD}`);
+  console.log(`\n🌱  Base remplie : 2 aventuriers, ${total} quêtes.`);
+  console.log(`   aria@guilde.fr / bjorn@guilde.fr  (mot de passe : ${PASSWORD})`);
+  console.log(`   Aria a 1 quête en cours et 2 dans son historique.\n`);
 }
 
 main()
